@@ -1,99 +1,106 @@
 # Panda Software Factory
 
-A GitHub-native software factory powered by Claude, inspired by
-[Warp Factories](https://docs.warp.dev/factories/) but built on tools you already have:
-GitHub issues, labels and Actions, plus the official
-[Claude Code GitHub Action](https://code.claude.com/docs/en/github-actions)
-running on your Claude subscription or an API key.
+Eine Software-Factory direkt in GitHub, angetrieben von Claude. Die Idee stammt von den
+[Warp Factories](https://docs.warp.dev/factories/), gebaut ist sie aber mit Werkzeugen, die du
+schon hast: GitHub-Issues, Labels und Actions, dazu die offizielle
+[Claude Code GitHub Action](https://code.claude.com/docs/en/github-actions), die über dein
+Claude-Abo oder einen API-Key läuft.
 
-Design doc: [Panda Software Factory: architecture proposal](https://claude.ai/artifact/GYKyGw4BadkYYMuPNpEbuC)
+Architektur-Dokument: [Panda Software Factory: Architekturvorschlag](https://claude.ai/artifact/GYKyGw4BadkYYMuPNpEbuC)
 
-## How it works
+## So funktioniert es
 
-An issue's `panda:*` label is its state. Two workers move it along, and you decide at two gates.
+Das `panda:*`-Label eines Issues ist sein Zustand. Zwei Worker schieben das Issue weiter,
+und an zwei Stellen (Gates) entscheidest du.
 
 ```
-panda:analyze ──► Analyst ──► panda:spec-review ──(you)──► panda:approved ──► Builder ──► panda:pr-open ──(you merge)──► done
+panda:analyze ──► Analyst ──► panda:spec-review ──(du)──► panda:approved ──► Builder ──► panda:pr-open ──(du mergst)──► fertig
                      │
-                     └──► panda:needs-info  (questions; answer, then re-add panda:analyze)
+                     └──► panda:needs-info  (Rückfragen; beantworten, dann panda:analyze neu setzen)
 ```
 
-| Worker  | Starts on        | Does                                                     | Ends with                                |
-| ------- | ---------------- | -------------------------------------------------------- | ---------------------------------------- |
-| Analyst | `panda:analyze`  | Reads issue + code, writes a spec comment (read-only)    | `panda:spec-review` or `panda:needs-info` |
-| Builder | `panda:approved` | Implements the latest spec on a `panda/...` branch, opens a PR with `Closes #n` | `panda:pr-open` |
+| Worker  | Startet bei      | Macht                                                     | Endet mit                                  |
+| ------- | ---------------- | --------------------------------------------------------- | ------------------------------------------ |
+| Analyst | `panda:analyze`  | Liest Issue und Code, schreibt eine Spec als Kommentar (ändert keinen Code) | `panda:spec-review` oder `panda:needs-info` |
+| Builder | `panda:approved` | Setzt die neueste Spec auf einem `panda/...`-Branch um und öffnet einen PR mit `Closes #n` | `panda:pr-open` |
 
-Any crash or turn limit ends in `panda:failed` with a link to the run. Re-add the trigger label to retry.
+Bricht ein Lauf ab oder erreicht sein Turn-Limit, landet das Issue in `panda:failed`, mit einem
+Link zum Workflow-Lauf. Zum Wiederholen setzt du das Start-Label einfach erneut.
 
-**Example.** You open issue #12 "Export reports as CSV" and add `panda:analyze`.
-The analyst comments a spec (goal, acceptance criteria, scope, technical plan, test plan)
-and the label becomes `panda:spec-review`. You edit one criterion right in the comment and
-add `panda:approved`. The builder opens PR #13 "Closes #12"; CI runs on it. You review and merge.
+**Beispiel.** Du legst Issue #12 „Berichte als CSV exportieren" an und setzt `panda:analyze`.
+Der Analyst kommentiert eine Spec (Ziel, Akzeptanzkriterien, Umfang, technischer Plan, Testplan),
+das Label wechselt auf `panda:spec-review`. Du änderst ein Kriterium direkt im Kommentar und
+setzt `panda:approved`. Der Builder öffnet PR #13 mit „Closes #12", die CI läuft darauf.
+Du prüfst und mergst, Issue #12 schließt sich selbst.
 
-**Revisions.** Comment what to change and re-add `panda:analyze` (new spec version) or
-`panda:approved` (rebuild). For small PR fixes, `@claude` in a PR comment also works.
+**Nachbessern.** Schreib als Kommentar, was sich ändern soll, und setz `panda:analyze`
+(neue Spec-Version) oder `panda:approved` (neu bauen) erneut. Für kleine Korrekturen am PR
+reicht auch `@claude` in einem PR-Kommentar.
 
-## Repository layout
-
-```
-.github/workflows/worker-analyst.yml   reusable workflow: the analyst
-.github/workflows/worker-builder.yml   reusable workflow: the builder
-workers/<name>/SKILL.md                worker instructions (copied into each repo)
-templates/repo/                        files copied into onboarded repos
-panda/                                 the `panda` CLI (Python)
-tests/                                 tests for the CLI
-```
-
-An onboarded repo gets:
+## Aufbau dieses Repos
 
 ```
-.github/workflows/panda.yml              thin workflow that calls the workers here
+.github/workflows/worker-analyst.yml   wiederverwendbarer Workflow: der Analyst
+.github/workflows/worker-builder.yml   wiederverwendbarer Workflow: der Builder
+workers/<name>/SKILL.md                Anweisungen der Worker (werden in jedes Repo kopiert)
+templates/repo/                        Dateien, die in angebundene Repos kopiert werden
+panda/                                 das `panda`-CLI (Python)
+tests/                                 Tests für das CLI
+```
+
+Ein angebundenes Repo bekommt:
+
+```
+.github/workflows/panda.yml              schlanker Workflow, ruft die Worker hier auf
 .github/ISSUE_TEMPLATE/panda-requirement.yml
-.claude/skills/panda-analyst/SKILL.md    managed by `panda sync`
-.claude/skills/panda-builder/SKILL.md    managed by `panda sync`
-.panda/config.yml                        yours: stack, commands, models, auth
+.claude/skills/panda-analyst/SKILL.md    wird von `panda sync` gepflegt
+.claude/skills/panda-builder/SKILL.md    wird von `panda sync` gepflegt
+.panda/config.yml                        gehört dem Repo: Stack, Befehle, Modelle, Auth
 ```
 
-## One-time setup
+Vergleich: Das Factory-Repo ist wie eine Komponenten-Bibliothek, jedes Produkt-Repo bindet sie
+mit ein paar Einstellungen ein. Die Logik liegt nur einmal hier.
 
-1. **Let product repos use the workers.** In this repo: Settings › Actions › General ›
-   Access › "Accessible from repositories owned by the user".
-2. **Install the CLI** (Python 3.11+, and `gh` logged in):
+## Einmalige Einrichtung
+
+1. **Produkt-Repos die Worker nutzen lassen.** In diesem Repo: Settings › Actions › General ›
+   Access › „Accessible from repositories owned by the user".
+2. **CLI installieren** (Python 3.11+, `gh` muss angemeldet sein):
 
    ```bash
-   pip install -e .          # or: uv tool install --editable .
+   pip install -e .          # oder: uv tool install --editable .
    panda --help
    ```
 
-## Onboard a repo
+## Ein Repo anbinden
 
 ```bash
 panda onboard ReinerKnudsen/my-app
 ```
 
-This creates the `panda:*` labels, guesses the stack and commands, and opens a pull request
-with the files above. If the repo has no `CLAUDE.md`, it also opens an issue
-"Panda: learn this repo": after merging the onboarding PR, label it `panda:analyze`
-and the factory writes its own `CLAUDE.md` through the normal flow.
+Das legt die `panda:*`-Labels an, errät Stack und Befehle und öffnet einen Pull Request mit den
+Dateien oben. Hat das Repo noch keine `CLAUDE.md`, legt es zusätzlich das Issue
+„Panda: learn this repo" an. Nach dem Merge des Onboarding-PRs setzt du dort `panda:analyze`,
+und die Factory schreibt ihre eigene `CLAUDE.md` über den normalen Ablauf.
 
-Then, per repo:
+Danach pro Repo:
 
-1. Give the [Claude GitHub App](https://github.com/apps/claude/installations/select_target) access to the repo.
-2. Add the auth secret:
+1. Der [Claude GitHub App](https://github.com/apps/claude/installations/select_target) Zugriff auf das Repo geben.
+2. Das Auth-Secret hinterlegen:
    ```bash
-   claude setup-token                                   # prints a long-lived token
+   claude setup-token                                   # gibt ein langlebiges Token aus
    gh secret set CLAUDE_CODE_OAUTH_TOKEN --repo ReinerKnudsen/my-app
    ```
-3. Review the guessed commands in `.panda/config.yml`, merge the PR, and check:
+3. Die erratenen Befehle in `.panda/config.yml` prüfen, den PR mergen und kontrollieren:
    ```bash
    panda doctor ReinerKnudsen/my-app
    ```
 
-After changing workers or templates here, roll them out with `panda sync <owner/repo>`.
+Wenn du hier Worker oder Templates änderst, verteilst du sie mit `panda sync <owner/repo>`.
 
-## Config
+## Konfiguration
 
-`.panda/config.yml` in each repo (all keys optional; defaults shown):
+`.panda/config.yml` in jedem Repo (alle Schlüssel optional, Standardwerte gezeigt):
 
 ```yaml
 version: 1
@@ -110,28 +117,34 @@ limits:
   timeout_minutes: 45
 ```
 
-### Subscription or API key?
+Ein Tippfehler wie `max_turn:` fällt bei `panda doctor` auf, nicht erst mitten im Lauf
+(die Datei wird mit einem Pydantic-Modell geprüft).
 
-| | Subscription (`CLAUDE_CODE_OAUTH_TOKEN`) | API key (`ANTHROPIC_API_KEY`) |
+### Abo oder API-Key?
+
+| | Abo (`CLAUDE_CODE_OAUTH_TOKEN`) | API-Key (`ANTHROPIC_API_KEY`) |
 | --- | --- | --- |
-| Cost | Included in your Claude plan | Pay per token |
-| Limits | Shared with your own Claude usage | Separate Console rate limits |
-| Best for | Solo use, a few issues a day | Many runs, shared repos |
+| Kosten | Im Claude-Abo enthalten | Bezahlung pro Token |
+| Limits | Teilt sich die Nutzungslimits mit deiner eigenen Claude-Nutzung | Eigene Rate-Limits in der Console |
+| Gut für | Allein, ein paar Issues am Tag | Viele Läufe, geteilte Repos |
 
-Switch with one line: `auth: api-key`. GitHub Actions minutes are billed by GitHub either way.
+Umschalten mit einer Zeile: `auth: api-key`. GitHub-Actions-Minuten rechnet GitHub in beiden
+Fällen separat ab.
 
-## Good to know
+## Gut zu wissen
 
-- **Panda never merges.** Branch protection and your review decide what lands.
-- **Labels move without loops.** Workflows change labels with the default `GITHUB_TOKEN`,
-  which never triggers another workflow. Only labels *you* add start a worker.
-- **CI runs on factory PRs** because Claude pushes and opens PRs as the Claude GitHub App.
-- **One run per issue at a time** (concurrency group per issue). Runs on different issues
-  can overlap; keep that in mind for subscription limits.
-- **Stack detection** looks at the repo root only (`package.json`, `pyproject.toml`,
-  `requirements.txt`). For monorepos, edit the commands by hand.
+- **Panda mergt nie.** Was in `main` landet, entscheiden Branch Protection und dein Review.
+- **Labels wechseln ohne Endlosschleifen.** Die Workflows setzen Labels mit dem Standard-`GITHUB_TOKEN`,
+  und das löst nie einen weiteren Workflow aus. Nur Labels, die *du* setzt, starten einen Worker.
+- **Die CI läuft auf Factory-PRs**, weil Claude als Claude GitHub App pusht und PRs öffnet.
+- **Ein Lauf pro Issue gleichzeitig** (Concurrency-Gruppe pro Issue). Läufe auf verschiedenen
+  Issues können sich überschneiden; das zählt beim Abo-Limit mit.
+- **Die Stack-Erkennung** schaut nur ins Wurzelverzeichnis (`package.json`, `pyproject.toml`,
+  `requirements.txt`). Bei Monorepos die Befehle von Hand eintragen.
+- **Sprache:** Diese Doku ist deutsch. Worker-Anweisungen (`SKILL.md`) und Code bleiben englisch.
+  Specs schreibt der Analyst in der Sprache des Issues.
 
-## Development
+## Entwicklung
 
 ```bash
 pip install -e '.[dev]'
