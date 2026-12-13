@@ -70,7 +70,8 @@ jobs:
           else
             echo "::error::The analyst returned no usable result."; exit 1
           fi
-          { echo "$marker"; jq -r '.comment' <<< "$RESULT"; } > /tmp/comment.md
+          # The workflow adds the marker itself, so drop one that Claude may have written.
+          { echo "$marker"; jq -r '.comment' <<< "$RESULT" | sed '/^<!-- panda:[a-z]* -->$/d'; } > /tmp/comment.md
           gh issue comment "$ISSUE" --body-file /tmp/comment.md
           gh issue edit "$ISSUE" --remove-label "panda:analyzing" --add-label "$next"
 
