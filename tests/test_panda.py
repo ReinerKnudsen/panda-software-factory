@@ -51,6 +51,18 @@ def test_detects_sveltekit_with_npm(tmp_path: Path):
     assert guess.lint == ["npm run lint"]
 
 
+def test_falls_back_to_build_and_check_scripts(tmp_path: Path):
+    (tmp_path / "package.json").write_text(json.dumps({
+        "scripts": {"build": "vite build", "check": "svelte-check"},
+        "devDependencies": {"@sveltejs/kit": "^2"},
+    }))
+
+    guess = detect_stack(tmp_path)
+
+    assert guess.test == ["npm run build"]
+    assert guess.lint == ["npm run check"]
+
+
 def test_detects_fastapi_with_uv(tmp_path: Path):
     (tmp_path / "pyproject.toml").write_text('dependencies = ["fastapi", "pytest", "ruff"]')
     (tmp_path / "uv.lock").write_text("")

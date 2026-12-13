@@ -63,10 +63,17 @@ def _detect_node(repo: Path, guess: StackGuess) -> None:
         runner, install = "npm", "npm install"
     guess.install.append(install)
 
+    # Without a real test suite, a successful build is the next best smoke test.
     if "test" in scripts:
         guess.test.append(f"{runner} test")
+    elif "build" in scripts:
+        guess.test.append(f"{runner} run build")
+
+    # SvelteKit projects often have `check` (svelte-check) instead of a linter.
     if "lint" in scripts:
         guess.lint.append(f"{runner} run lint")
+    elif "check" in scripts:
+        guess.lint.append(f"{runner} run check")
 
 
 def _detect_python(repo: Path, guess: StackGuess) -> None:
