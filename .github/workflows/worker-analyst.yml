@@ -56,7 +56,7 @@ jobs:
             --max-turns ${{ steps.config.outputs.max_turns }}
             --allowedTools "Bash(gh issue view:*),Read,Glob,Grep"
             --disallowedTools "Edit,Write,NotebookEdit,Bash(git commit:*),Bash(git push:*)"
-            --json-schema '{"type":"object","properties":{"outcome":{"type":"string","enum":["spec","questions"]},"comment":{"type":"string"}},"required":["outcome","comment"]}'
+            --json-schema '{"type":"object","properties":{"outcome":{"type":"string","enum":["spec","questions"]},"comment":{"type":"string"},"factory_feedback":{"type":"string"}},"required":["outcome","comment"]}'
 
       - name: Post the result and move the label
         env:
@@ -74,6 +74,26 @@ jobs:
           { echo "$marker"; jq -r '.comment' <<< "$RESULT" | sed '/^<!-- panda:[a-z]* -->$/d'; } > /tmp/comment.md
           gh issue comment "$ISSUE" --body-file /tmp/comment.md
           gh issue edit "$ISSUE" --remove-label "panda:analyzing" --add-label "$next"
+
+      # Optional feedback from the worker about the factory itself (instructions,
+      # templates, tools, config). The retro collects these comments later.
+      - name: Post feedback to the factory
+        if: always() && steps.claude.outputs.structured_output != ''
+        continue-on-error: true # feedback must never fail a run
+        env:
+          RESULT: ${{ steps.claude.outputs.structured_output }}
+        run: |
+          feedback=$(jq -r '.factory_feedback // "" | gsub("^\\s+|\\s+$"; "")' <<< "$RESULT" | sed '/^<!-- panda:[a-z]* -->$/d')
+          [ -n "$feedback" ] || exit 0
+          {
+            echo "<!-- panda:feedback -->"
+            echo "<details><summary>Panda analyst: feedback to the factory</summary>"
+            echo
+            echo "$feedback"
+            echo
+            echo "</details>"
+          } > /tmp/feedback.md
+          gh issue comment "$ISSUE" --body-file /tmp/feedback.md
 
       # Claude's own output is hidden in the log for security. On failure, show only
       # its final message (for example "Invalid API key"), which explains most errors.

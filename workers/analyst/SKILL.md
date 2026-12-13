@@ -60,10 +60,27 @@ Explain in one sentence what you understood, then list numbered questions.
 For each question, offer the options you see and the one you recommend, so the
 answer can be short.
 
+## Feedback to the factory (optional)
+
+The factory improves from what its workers notice. If something about the
+**factory itself** slowed you down or made you guess, say so in
+`factory_feedback`: unclear or missing instructions in this skill, a template
+that asks the wrong things, a tool you were not allowed to use, a config value
+that was too tight (for example `max_turns`).
+
+- One to three short bullet points, each with the concrete situation.
+  Example: "- The issue had no title, so the spec and PR are titled `[Panda]`.
+  The issue template could ask for one."
+- Leave it empty when nothing stood out. Most runs have no feedback.
+- Not for this repo's own facts (stack, business rules): those belong in its
+  `CLAUDE.md`, so mention them in `comment` instead.
+- Write it in the language of the issue.
+
 ## Output
 
 Return your result as structured output:
 - `outcome`: `spec` or `questions`
 - `comment`: the markdown comment (the workflow posts it and moves the label)
+- `factory_feedback`: optional, see above (the workflow posts it as a collapsed comment)
 
 Do not post comments or change labels yourself.
