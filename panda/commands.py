@@ -105,8 +105,12 @@ def doctor(repo: str) -> bool:
 
     if config is not None:
         secret = config.secret_name
-        check(secret in gh.secret_names(repo), f"secret {secret} is set",
-              f"gh secret set {secret} --repo {repo}")
+        try:
+            check(secret in gh.secret_names(repo), f"secret {secret} is set",
+                  f"gh secret set {secret} --repo {repo}")
+        except gh.CommandError:
+            # Listing secrets needs admin rights on the repo; don't fail the whole check.
+            print(f"  ? could not read secrets; make sure {secret} is set")
         check(bool(config.commands.test), "a test command is configured",
               f"set commands.test in {CONFIG_PATH}")
 
