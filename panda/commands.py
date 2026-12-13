@@ -1,11 +1,11 @@
-"""The three CLI commands: onboard, sync and doctor."""
+"""The CLI commands: onboard, sync (one repo or all) and doctor."""
 
 import tempfile
 from pathlib import Path
 
 from pydantic import ValidationError
 
-from . import gh
+from . import gh, registry
 from .config import parse_config
 from .labels import LABELS
 from .stack import detect_stack
@@ -49,6 +49,8 @@ def onboard(repo: str, factory: str, ref: str) -> None:
 
     if pr:
         print(f"  Pull request: {pr}")
+    if registry.add(repo):
+        print("  Added to repos.yml. Commit it, so factory changes reach this repo too.")
     if not has_claude_md:
         issue = gh.create_issue(repo, LEARN_ISSUE_TITLE, LEARN_ISSUE_BODY)
         print(f"  No CLAUDE.md yet. Created {issue}; label it panda:analyze after merging.")
@@ -57,6 +59,7 @@ def onboard(repo: str, factory: str, ref: str) -> None:
 
 
 def sync(repo: str, factory: str, ref: str) -> None:
+    """Open (or update) one pull request in `repo` with the current factory files."""
     print(f"Syncing factory files into {repo} ({factory}@{ref})")
     base = gh.default_branch(repo)
     ensure_labels(repo)
@@ -71,6 +74,24 @@ def sync(repo: str, factory: str, ref: str) -> None:
             body=_sync_pr_body(changed),
         )
     print(f"  Pull request: {pr}" if pr else "  Already up to date.")
+
+
+def sync_all(factory: str, ref: str) -> bool:
+    """Sync every repo in repos.yml. One failing repo does not stop the others."""
+    repos = registry.load().repos
+    if not repos:
+        print("repos.yml lists no repos; nothing to sync.")
+        return True
+    failed = []
+    for repo in repos:
+        try:
+            sync(repo, factory, ref)
+        except gh.CommandError as error:
+            print(f"  ✗ {error}")
+            failed.append(repo)
+    if failed:
+        print(f"Sync failed for: {', '.join(failed)}")
+    return not failed
 
 
 def doctor(repo: str) -> bool:
@@ -131,8 +152,11 @@ def _commit_and_open_pr(work: Path, repo: str, base: str, branch: str,
     gh.git(work, "checkout", "-b", branch)
     gh.git(work, "add", *changed)
     gh.git(work, "commit", "-m", title)
-    gh.git(work, "push", "--force-with-lease", "-u", "origin", branch)
-    return gh.open_pull_request(repo, branch, base, title, body)
+    # The branch belongs to Panda and always starts fresh from the default branch,
+    # so a plain force push is right. An open pull request just picks up the new commit.
+    gh.git(work, "push", "--force", "-u", "origin", branch)
+    existing = gh.find_open_pull_request(repo, branch)
+    return existing or gh.open_pull_request(repo, branch, base, title, body)
 
 
 def _onboard_pr_body(changed: list[str]) -> str:

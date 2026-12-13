@@ -42,10 +42,12 @@ reicht auch `@claude` in einem PR-Kommentar.
 ```
 .github/workflows/worker-analyst.yml   wiederverwendbarer Workflow: der Analyst
 .github/workflows/worker-builder.yml   wiederverwendbarer Workflow: der Builder
+.github/workflows/sync-projects.yml    verteilt Factory-Änderungen per Sync-PR an alle Projekte
 workers/<name>/SKILL.md                Anweisungen der Worker (werden in jedes Repo kopiert)
 templates/repo/                        Dateien, die in angebundene Repos kopiert werden
 panda/                                 das `panda`-CLI (Python)
 tests/                                 Tests für das CLI
+repos.yml                              Liste der angebundenen Projekte (für den Sync)
 ```
 
 Ein angebundenes Repo bekommt:
@@ -96,7 +98,55 @@ Danach pro Repo:
    panda doctor ReinerKnudsen/my-app
    ```
 
-Wenn du hier Worker oder Templates änderst, verteilst du sie mit `panda sync <owner/repo>`.
+`panda onboard` trägt das Repo außerdem in [`repos.yml`](repos.yml) ein. Committe diese
+Änderung, dann erreichen Factory-Änderungen auch das neue Repo (siehe nächster Abschnitt).
+
+## Factory-Änderungen verteilen
+
+Jede Änderung an der Factory kommt automatisch in allen Projekten an. Es gibt zwei Wege,
+je nachdem, wo die Datei liegt:
+
+| Was du änderst | Wie es ins Projekt kommt |
+| --- | --- |
+| Worker-Workflows (`.github/workflows/worker-*.yml`) | Sofort. Die Projekte rufen sie direkt von `main` auf. |
+| Worker-Anweisungen (`workers/`), Vorlagen (`templates/`), CLI (`panda/`) | Über einen Sync-PR im Projekt, den der Workflow `sync-projects.yml` öffnet. |
+
+**Ablauf.** Du mergst einen Factory-PR, der `workers/`, `templates/`, `panda/` oder `repos.yml`
+berührt. Der Workflow **Panda · Sync projects** führt `panda sync --all` aus. Jedes Repo aus
+`repos.yml` bekommt einen PR „Update Panda Software Factory files" vom Branch `panda/sync`.
+Ist dort noch ein Sync-PR offen, wird er aktualisiert statt doppelt angelegt. Hat sich für
+ein Repo nichts geändert, passiert dort nichts. Mergen tust du, wie immer.
+
+**Beispiel.** Du schärfst in `workers/builder/SKILL.md` eine Regel nach und mergst. Eine Minute
+später liegt in saxo-trainer ein Sync-PR mit genau dieser einen Datei, die CI läuft darauf.
+
+Von Hand geht es auch: `panda sync ReinerKnudsen/my-app` für ein Repo, `panda sync --all`
+für alle. Den Workflow kannst du unter Actions › Panda · Sync projects › „Run workflow"
+auch ohne Merge starten.
+
+### Einmalig: das Token `PANDA_SYNC_TOKEN`
+
+Das Standard-`GITHUB_TOKEN` eines Workflows reicht nur ins eigene Repo. Für PRs in den
+Projekten braucht der Workflow ein eigenes Token:
+
+1. [Fine-grained Token anlegen](https://github.com/settings/personal-access-tokens/new):
+   Name „Panda Sync", Ablaufdatum z. B. in einem Jahr, Resource owner `ReinerKnudsen`,
+   Repository access „Only select repositories" mit allen Projekten aus `repos.yml`.
+2. Repository permissions, jeweils **Read and write**: Contents, Pull requests, Issues
+   (für die `panda:*`-Labels) und Workflows (der Sync ändert `.github/workflows/panda.yml`).
+   Metadata (read) kommt automatisch dazu.
+3. Im Factory-Repo hinterlegen:
+   ```bash
+   gh secret set PANDA_SYNC_TOKEN --repo ReinerKnudsen/panda-software-factory
+   ```
+
+Bei jedem neuen Projekt das Repo zusätzlich zum Token hinzufügen (Token bearbeiten,
+Repository access). Fehlt das Token, bricht der Workflow mit einem klaren Hinweis ab.
+
+Gut zu wissen: Die Sync-PRs erscheinen unter deinem Namen, weil das Token dir gehört. Darum
+läuft die CI auf ihnen, aber GitHub lässt dich deinen eigenen PR nicht „approven"; mergen
+kannst du ihn trotzdem. Soll das später sauber getrennt sein, ersetzt eine eigene GitHub App
+das Token.
 
 ## Konfiguration
 

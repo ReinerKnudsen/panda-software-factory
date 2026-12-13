@@ -1,0 +1,74 @@
+# Panda: roll out factory changes to every onboarded project
+#
+# After a merge to main that touches files the projects copy (worker skills,
+# templates, the CLI) or the project list, this runs `panda sync --all`. Each repo
+# in repos.yml gets one pull request "Update Panda Software Factory files" from the
+# branch panda/sync, or an update of the one that is still open. Panda never merges.
+#
+# Needs the secret PANDA_SYNC_TOKEN: a fine-grained token with access to the
+# product repos (Contents, Pull requests, Issues, Workflows: read and write).
+# GITHUB_TOKEN can't do this, it only reaches this repo.
+
+name: Panda · Sync projects
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "workers/**"
+      - "templates/**"
+      - "panda/**"
+      - "repos.yml"
+  workflow_dispatch:
+
+# One sync at a time; a newer merge waits instead of racing on the panda/sync branches.
+concurrency:
+  group: panda-sync-projects
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      GH_TOKEN: ${{ secrets.PANDA_SYNC_TOKEN }}
+    steps:
+      - name: Check the token
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Secret PANDA_SYNC_TOKEN is missing. See README, section 'Factory-Änderungen verteilen'."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      # Editable install: the CLI reads workers/ and templates/ from this checkout.
+      - name: Install the panda CLI
+        run: pip install -e .
+
+      - name: Let git push with the token
+        run: |
+          gh auth setup-git
+          git config --global user.name "Panda Software Factory"
+          git config --global user.email "panda-factory@users.noreply.github.com"
+
+      - name: Sync all projects
+        shell: bash # with pipefail, so a failed sync still fails the job despite tee
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: panda sync --all --factory "$GITHUB_REPOSITORY" | tee sync.log
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Panda · Sync projects"
+            echo '```'
+            cat sync.log 2>/dev/null || echo "(no output)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

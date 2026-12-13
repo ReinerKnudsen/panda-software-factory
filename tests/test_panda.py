@@ -5,6 +5,7 @@ import pytest
 import yaml
 from pydantic import ValidationError
 
+from panda import registry
 from panda.config import parse_config
 from panda.stack import detect_stack
 from panda.templates import CONFIG_PATH, WORKFLOW_PATH, install_files, render
@@ -123,3 +124,31 @@ def test_existing_config_is_never_overwritten(tmp_path: Path):
 def test_second_install_changes_nothing(tmp_path: Path):
     install_files(tmp_path, VALUES)
     assert install_files(tmp_path, VALUES) == []
+
+
+# --- registry (repos.yml) ---------------------------------------------------
+
+def test_missing_registry_means_no_repos(tmp_path: Path):
+    assert registry.load(tmp_path / "repos.yml").repos == []
+
+
+def test_add_keeps_the_list_sorted_and_without_duplicates(tmp_path: Path):
+    path = tmp_path / "repos.yml"
+
+    assert registry.add("acme/zebra", path)
+    assert registry.add("acme/apple", path)
+    assert not registry.add("ACME/apple", path)
+
+    assert registry.load(path).repos == ["acme/apple", "acme/zebra"]
+    assert path.read_text().startswith("# Projects onboarded")
+
+
+def test_registry_rejects_names_without_owner(tmp_path: Path):
+    path = tmp_path / "repos.yml"
+    path.write_text("repos:\n  - saxo-trainer\n")
+    with pytest.raises(ValidationError):
+        registry.load(path)
+
+
+def test_factory_registry_is_valid():
+    assert "ReinerKnudsen/saxo-trainer" in registry.load().repos

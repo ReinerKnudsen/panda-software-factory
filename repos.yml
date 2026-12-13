@@ -1,0 +1,5 @@
+# Projects onboarded to the Panda Software Factory.
+# `panda onboard` adds a repo here; after a factory change the workflow
+# `sync-projects.yml` opens a sync pull request in every repo on this list.
+repos:
+- ReinerKnudsen/saxo-trainer
