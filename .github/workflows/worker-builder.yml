@@ -74,7 +74,7 @@ jobs:
             --model ${{ steps.config.outputs.model }}
             --max-turns ${{ steps.config.outputs.max_turns }}
             --allowedTools "Bash(gh issue view:*),Bash(gh pr view:*),mcp__github__create_pull_request"
-            --json-schema '{"type":"object","properties":{"outcome":{"type":"string","enum":["pr_opened","blocked"]},"pr_url":{"type":"string"},"summary":{"type":"string"}},"required":["outcome","summary"]}'
+            --json-schema '{"type":"object","properties":{"outcome":{"type":"string","enum":["pr_opened","blocked"]},"pr_url":{"type":"string"},"summary":{"type":"string"},"factory_feedback":{"type":"string"}},"required":["outcome","summary"]}'
 
       - name: Report the result and move the label
         env:
@@ -96,6 +96,26 @@ jobs:
           Update the spec comment or the issue, then re-add \`panda:approved\` to retry."
             gh issue edit "$ISSUE" --remove-label "panda:building" --add-label "panda:failed"
           fi
+
+      # Optional feedback from the worker about the factory itself (instructions,
+      # templates, tools, config). The retro collects these comments later.
+      - name: Post feedback to the factory
+        if: always() && steps.claude.outputs.structured_output != ''
+        continue-on-error: true # feedback must never fail a run
+        env:
+          RESULT: ${{ steps.claude.outputs.structured_output }}
+        run: |
+          feedback=$(jq -r '.factory_feedback // "" | gsub("^\\s+|\\s+$"; "")' <<< "$RESULT" | sed '/^<!-- panda:[a-z]* -->$/d')
+          [ -n "$feedback" ] || exit 0
+          {
+            echo "<!-- panda:feedback -->"
+            echo "<details><summary>Panda builder: feedback to the factory</summary>"
+            echo
+            echo "$feedback"
+            echo
+            echo "</details>"
+          } > /tmp/feedback.md
+          gh issue comment "$ISSUE" --body-file /tmp/feedback.md
 
       # Claude's own output is hidden in the log for security. On failure, show only
       # its final message (for example "Invalid API key"), which explains most errors.

@@ -131,6 +131,22 @@ Ein Tippfehler wie `max_turn:` fällt bei `panda doctor` auf, nicht erst mitten 
 Umschalten mit einer Zeile: `auth: api-key`. GitHub-Actions-Minuten rechnet GitHub in beiden
 Fällen separat ab.
 
+## Rückmeldungen an die Factory
+
+Die Factory soll aus ihren Läufen lernen. Dafür sammeln die Projekte Rückmeldungen,
+die sich später in einer Retrospektive auswerten lassen.
+
+- **Von den Workern:** Analyst und Builder können am Ende eines Laufs notieren, was sie an
+  der Factory selbst gebremst hat (Anleitung, Vorlage, erlaubte Tools, Konfiguration). Der
+  Workflow postet das als eingeklappten Kommentar mit dem Marker `<!-- panda:feedback -->`.
+  Meist bleibt das Feld leer, dann erscheint auch kein Kommentar.
+- **Von dir:** Ein Kommentar auf einem Issue oder PR, der mit `/panda-feedback` beginnt.
+  Beispiel: `/panda-feedback Die Spec war für eine Textänderung zu lang.` Er löst nichts aus,
+  er wird nur später mit eingesammelt.
+
+Wissen, das nur ein Projekt betrifft (Stack, Fachregeln), gehört nicht hierher, sondern in
+dessen `CLAUDE.md`.
+
 ## Gut zu wissen
 
 - **Panda mergt nie.** Was in `main` landet, entscheiden Branch Protection und dein Review.

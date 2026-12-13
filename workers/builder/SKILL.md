@@ -37,11 +37,28 @@ Stop instead of guessing when the spec is missing, contradicts the code in a way
 that changes the business outcome, or the tests cannot pass for reasons outside
 the spec. Explain what is needed in `summary`.
 
+## Feedback to the factory (optional)
+
+The factory improves from what its workers notice. If something about the
+**factory itself** slowed you down or made you guess, say so in
+`factory_feedback`: unclear or missing instructions in this skill, a template
+that asks the wrong things, a tool you were not allowed to use, a config value
+that was too tight (for example `max_turns`).
+
+- One to three short bullet points, each with the concrete situation.
+  Example: "- The issue had no title, so the spec and PR are titled `[Panda]`.
+  The issue template could ask for one."
+- Leave it empty when nothing stood out. Most runs have no feedback.
+- Not for this repo's own facts (stack, business rules): those belong in its
+  `CLAUDE.md`, so mention them in `summary` instead.
+- Write it in the language of the issue.
+
 ## Output
 
 Return your result as structured output:
 - `outcome`: `pr_opened` or `blocked`
 - `pr_url`: the pull request URL (when opened)
 - `summary`: 2 to 5 sentences on what you did, or why you are blocked
+- `factory_feedback`: optional, see above (the workflow posts it as a collapsed comment)
 
 Do not change labels yourself; the workflow does that.
