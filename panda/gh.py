@@ -1,7 +1,8 @@
 """Thin helpers around the `gh` and `git` command line tools.
 
 Using the CLIs (instead of an HTTP client) means Panda reuses Reiner's existing
-`gh auth login` and needs no token handling of its own.
+`gh auth login` and needs no token handling of its own. GitHub calls go through
+`gh api` (REST), which works everywhere, including where GraphQL is blocked.
 """
 
 import base64
@@ -38,13 +39,16 @@ def default_branch(repo: str) -> str:
 
 
 def clone(repo: str, into: Path) -> Path:
-    gh("repo", "clone", repo, str(into), "--", "--depth=1")
+    try:
+        gh("repo", "clone", repo, str(into), "--", "--depth=1")
+    except CommandError:
+        # `gh repo clone` needs GraphQL; plain git over HTTPS is the fallback.
+        run("git", "clone", "--depth=1", f"https://github.com/{repo}.git", str(into))
     return into
 
 
 def label_names(repo: str) -> set[str]:
-    labels = gh_json("label", "list", "--repo", repo, "--limit", "200", "--json", "name")
-    return {label["name"] for label in labels}
+    return set(gh_json("api", f"repos/{repo}/labels?per_page=100", "--jq", "[.[].name]"))
 
 
 def create_label(repo: str, name: str, color: str, description: str) -> None:
@@ -68,9 +72,10 @@ def read_file(repo: str, path: str) -> str | None:
 
 
 def open_pull_request(repo: str, branch: str, base: str, title: str, body: str) -> str:
-    return gh("pr", "create", "--repo", repo, "--head", branch, "--base", base,
-              "--title", title, "--body", body)
+    return gh("api", f"repos/{repo}/pulls", "-f", f"title={title}", "-f", f"head={branch}",
+              "-f", f"base={base}", "-f", f"body={body}", "--jq", ".html_url")
 
 
 def create_issue(repo: str, title: str, body: str) -> str:
-    return gh("issue", "create", "--repo", repo, "--title", title, "--body", body)
+    return gh("api", f"repos/{repo}/issues", "-f", f"title={title}", "-f", f"body={body}",
+              "--jq", ".html_url")
