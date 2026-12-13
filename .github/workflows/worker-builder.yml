@@ -97,6 +97,15 @@ jobs:
             gh issue edit "$ISSUE" --remove-label "panda:building" --add-label "panda:failed"
           fi
 
+      # Claude's own output is hidden in the log for security. On failure, show only
+      # its final message (for example "Invalid API key"), which explains most errors.
+      - name: "On failure: show Claude's final message"
+        if: failure() && steps.claude.outputs.execution_file != ''
+        env:
+          EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
+        run: |
+          jq -r '.[] | select(.type == "result") | "is_error: \(.is_error)\nresult: \(.result // "-")\nerrors: \(.errors // [] | join("; "))"' "$EXECUTION_FILE" || true
+
       - name: "On failure: label panda:failed"
         if: failure()
         run: |
