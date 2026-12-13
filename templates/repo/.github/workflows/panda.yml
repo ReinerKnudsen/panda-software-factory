@@ -1,0 +1,37 @@
+# Panda Software Factory: the entry point of this repo.
+# Managed by `panda sync` from {{FACTORY_REPO}}; local edits get overwritten.
+#
+# Add the label `panda:analyze` to an issue to start the analyst.
+# Add the label `panda:approved` to start the builder on the approved spec.
+
+name: Panda
+
+on:
+  issues:
+    types: [labeled]
+
+# One Panda run per issue at a time.
+concurrency:
+  group: panda-issue-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  analyst:
+    if: github.event.label.name == 'panda:analyze'
+    uses: {{FACTORY_REPO}}/.github/workflows/worker-analyst.yml@{{FACTORY_REF}}
+    secrets: inherit
+    permissions:
+      contents: read
+      issues: write
+      id-token: write
+
+  builder:
+    if: github.event.label.name == 'panda:approved'
+    uses: {{FACTORY_REPO}}/.github/workflows/worker-builder.yml@{{FACTORY_REF}}
+    secrets: inherit
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      actions: read
+      id-token: write

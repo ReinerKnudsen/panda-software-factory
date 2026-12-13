@@ -1,0 +1,25 @@
+# Panda Software Factory: settings for this repo.
+# Validate with `panda doctor <owner/repo>`.
+version: 1
+
+# subscription: uses the CLAUDE_CODE_OAUTH_TOKEN secret (from `claude setup-token`)
+# api-key:      uses the ANTHROPIC_API_KEY secret (pay per token)
+auth: subscription
+
+stack: "{{STACK}}"
+
+commands:
+  install: "{{INSTALL}}"
+  test: "{{TEST}}"
+  lint: "{{LINT}}"
+
+workers:
+  analyst:
+    model: opus
+    max_turns: 30
+  builder:
+    model: sonnet
+    max_turns: 80
+
+limits:
+  timeout_minutes: 45

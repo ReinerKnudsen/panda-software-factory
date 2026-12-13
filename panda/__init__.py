@@ -1,0 +1,1 @@
+"""Panda Software Factory CLI."""
