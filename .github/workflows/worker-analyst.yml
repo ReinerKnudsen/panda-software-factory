@@ -1,0 +1,81 @@
+# Panda worker: Analyst
+#
+# Called by the thin `panda.yml` workflow in an onboarded repo when the label
+# `panda:analyze` is added to an issue. The analyst reads the issue and the code,
+# then returns a spec (or questions). This workflow posts it and moves the label.
+#
+#   panda:analyze -> panda:analyzing -> panda:spec-review | panda:needs-info | panda:failed
+
+name: Panda · Analyst
+
+on:
+  workflow_call:
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      id-token: write # lets the Claude action authenticate as the Claude GitHub App
+    env:
+      ISSUE: ${{ github.event.issue.number }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - name: Read .panda/config.yml
+        id: config
+        run: |
+          cfg=.panda/config.yml
+          [ -f "$cfg" ] || { echo '{}' > /tmp/empty.yml; cfg=/tmp/empty.yml; }
+          {
+            echo "auth=$(yq -r '.auth // "subscription"' "$cfg")"
+            echo "model=$(yq -r '.workers.analyst.model // "opus"' "$cfg")"
+            echo "max_turns=$(yq -r '.workers.analyst.max_turns // 30' "$cfg")"
+            echo "timeout=$(yq -r '.limits.timeout_minutes // 45' "$cfg")"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: "Label: panda:analyzing"
+        run: |
+          gh issue edit "$ISSUE" --remove-label "panda:analyze" --add-label "panda:analyzing"
+
+      - name: Run the analyst
+        id: claude
+        timeout-minutes: ${{ fromJSON(steps.config.outputs.timeout) }}
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ steps.config.outputs.auth == 'subscription' && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
+          anthropic_api_key: ${{ steps.config.outputs.auth == 'api-key' && secrets.ANTHROPIC_API_KEY || '' }}
+          prompt: /panda-analyst ${{ github.event.issue.number }}
+          claude_args: >-
+            --model ${{ steps.config.outputs.model }}
+            --max-turns ${{ steps.config.outputs.max_turns }}
+            --allowedTools "Bash(gh issue view:*),Read,Glob,Grep"
+            --disallowedTools "Edit,Write,NotebookEdit,Bash(git commit:*),Bash(git push:*)"
+            --json-schema '{"type":"object","properties":{"outcome":{"type":"string","enum":["spec","questions"]},"comment":{"type":"string"}},"required":["outcome","comment"]}'
+
+      - name: Post the result and move the label
+        env:
+          RESULT: ${{ steps.claude.outputs.structured_output }}
+        run: |
+          outcome=$(jq -r '.outcome' <<< "$RESULT")
+          if [ "$outcome" = "spec" ]; then
+            marker="<!-- panda:spec -->"; next="panda:spec-review"
+          elif [ "$outcome" = "questions" ]; then
+            marker="<!-- panda:questions -->"; next="panda:needs-info"
+          else
+            echo "::error::The analyst returned no usable result."; exit 1
+          fi
+          { echo "$marker"; jq -r '.comment' <<< "$RESULT"; } > /tmp/comment.md
+          gh issue comment "$ISSUE" --body-file /tmp/comment.md
+          gh issue edit "$ISSUE" --remove-label "panda:analyzing" --add-label "$next"
+
+      - name: "On failure: label panda:failed"
+        if: failure()
+        run: |
+          gh issue edit "$ISSUE" --remove-label "panda:analyzing" --add-label "panda:failed" || true
+          gh issue comment "$ISSUE" --body "Panda analyst failed. See the [workflow run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). Re-add \`panda:analyze\` to retry."

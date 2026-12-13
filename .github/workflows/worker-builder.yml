@@ -1,0 +1,104 @@
+# Panda worker: Builder
+#
+# Called by the thin `panda.yml` workflow in an onboarded repo when the label
+# `panda:approved` is added to an issue. The builder implements the latest spec
+# comment on a new `panda/...` branch and opens a pull request that closes the issue.
+#
+#   panda:approved -> panda:building -> panda:pr-open | panda:failed
+#
+# Claude pushes and opens the PR as the Claude GitHub App, so CI runs on it
+# (pushes made with the default GITHUB_TOKEN would not trigger CI).
+
+name: Panda · Builder
+
+on:
+  workflow_call:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      actions: read # lets Claude read CI results
+      id-token: write # lets the Claude action authenticate as the Claude GitHub App
+    env:
+      ISSUE: ${{ github.event.issue.number }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - name: Read .panda/config.yml
+        id: config
+        run: |
+          cfg=.panda/config.yml
+          [ -f "$cfg" ] || { echo '{}' > /tmp/empty.yml; cfg=/tmp/empty.yml; }
+          {
+            echo "auth=$(yq -r '.auth // "subscription"' "$cfg")"
+            echo "model=$(yq -r '.workers.builder.model // "sonnet"' "$cfg")"
+            echo "max_turns=$(yq -r '.workers.builder.max_turns // 80' "$cfg")"
+            echo "timeout=$(yq -r '.limits.timeout_minutes // 45' "$cfg")"
+            echo "install=$(yq -r '.commands.install // ""' "$cfg")"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: "Label: panda:building"
+        run: |
+          gh issue edit "$ISSUE" --remove-label "panda:approved" --add-label "panda:building"
+
+      # Node.js is preinstalled on the runner; Python gets its own environment
+      # so `pip install` works without touching the system Python.
+      - name: Set up Python
+        if: hashFiles('pyproject.toml', 'requirements.txt') != ''
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.x"
+
+      - name: Install dependencies
+        if: steps.config.outputs.install != ''
+        run: ${{ steps.config.outputs.install }}
+
+      - name: Run the builder
+        id: claude
+        timeout-minutes: ${{ fromJSON(steps.config.outputs.timeout) }}
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ steps.config.outputs.auth == 'subscription' && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
+          anthropic_api_key: ${{ steps.config.outputs.auth == 'api-key' && secrets.ANTHROPIC_API_KEY || '' }}
+          branch_prefix: panda/
+          prompt: /panda-builder ${{ github.event.issue.number }}
+          claude_args: >-
+            --model ${{ steps.config.outputs.model }}
+            --max-turns ${{ steps.config.outputs.max_turns }}
+            --allowedTools "Bash(gh issue view:*),Bash(gh pr view:*),mcp__github__create_pull_request"
+            --json-schema '{"type":"object","properties":{"outcome":{"type":"string","enum":["pr_opened","blocked"]},"pr_url":{"type":"string"},"summary":{"type":"string"}},"required":["outcome","summary"]}'
+
+      - name: Report the result and move the label
+        env:
+          RESULT: ${{ steps.claude.outputs.structured_output }}
+        run: |
+          outcome=$(jq -r '.outcome' <<< "$RESULT")
+          summary=$(jq -r '.summary' <<< "$RESULT")
+          if [ "$outcome" = "pr_opened" ]; then
+            pr_url=$(jq -r '.pr_url // ""' <<< "$RESULT")
+            gh issue comment "$ISSUE" --body "Panda builder opened $pr_url
+
+          $summary"
+            gh issue edit "$ISSUE" --remove-label "panda:building" --add-label "panda:pr-open"
+          else
+            gh issue comment "$ISSUE" --body "Panda builder could not finish.
+
+          $summary
+
+          Update the spec comment or the issue, then re-add \`panda:approved\` to retry."
+            gh issue edit "$ISSUE" --remove-label "panda:building" --add-label "panda:failed"
+          fi
+
+      - name: "On failure: label panda:failed"
+        if: failure()
+        run: |
+          gh issue edit "$ISSUE" --remove-label "panda:building" --add-label "panda:failed" || true
+          gh issue comment "$ISSUE" --body "Panda builder failed. See the [workflow run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). Re-add \`panda:approved\` to retry."

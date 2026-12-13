@@ -1,0 +1,24 @@
+name: Requirement for Panda
+description: Describe a feature or change for the Panda Software Factory. Add the label panda:analyze when it is ready.
+title: "[Panda] "
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What should be possible afterwards, and for whom? Business terms are fine.
+      placeholder: As a report reader I can export a report as CSV, so I can work with it in Excel.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria (optional)
+      description: How do we know it works? The analyst will complete these.
+      placeholder: |
+        - Given a report page, when I click Export, then a CSV file downloads.
+  - type: textarea
+    id: context
+    attributes:
+      label: Context (optional)
+      description: Links, screenshots, constraints, things that are out of scope.
