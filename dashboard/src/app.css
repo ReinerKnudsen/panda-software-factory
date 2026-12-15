@@ -1,0 +1,33 @@
+/* app.css
+   Globale Styles (dunkles Thema), eingebunden in +layout.svelte. */
+:root {
+  --bg: #0f1115;
+  --surface: #171a21;
+  --surface-2: #1e222b;
+  --border: #2a2f3a;
+  --text: #e6e8ee;
+  --muted: #8b93a7;
+  --accent: #f5b942;
+  --danger: #ef5d5d;
+  --ok: #4cc38a;
+  --link: #8ab4ff;
+  color-scheme: dark;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+a {
+  color: var(--link);
+  text-decoration: none;
+}
+a:hover {
+  text-decoration: underline;
+}
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
