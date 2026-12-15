@@ -76,6 +76,14 @@ def open_pull_request(repo: str, branch: str, base: str, title: str, body: str) 
               "-f", f"base={base}", "-f", f"body={body}", "--jq", ".html_url")
 
 
+def find_open_pull_request(repo: str, branch: str) -> str | None:
+    """URL of the open pull request from `branch` in `repo`, or None."""
+    owner = repo.split("/")[0]
+    urls = gh_json("api", f"repos/{repo}/pulls?state=open&head={owner}:{branch}",
+                   "--jq", "[.[].html_url]")
+    return urls[0] if urls else None
+
+
 def create_issue(repo: str, title: str, body: str) -> str:
     return gh("api", f"repos/{repo}/issues", "-f", f"title={title}", "-f", f"body={body}",
               "--jq", ".html_url")

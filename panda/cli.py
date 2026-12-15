@@ -1,4 +1,4 @@
-"""Command line entry point: `panda onboard|sync|doctor <owner/repo>`."""
+"""Command line entry point: `panda onboard|sync|doctor <owner/repo>`, `panda sync --all`."""
 
 import argparse
 import sys
@@ -18,7 +18,12 @@ def main(argv: list[str] | None = None) -> int:
         ("sync", "update the factory-managed files in a repo (opens a pull request)"),
     ]:
         cmd = sub.add_parser(name, help=help_text)
-        cmd.add_argument("repo", help="owner/name of the repo")
+        if name == "sync":
+            target = cmd.add_mutually_exclusive_group(required=True)
+            target.add_argument("repo", nargs="?", help="owner/name of the repo")
+            target.add_argument("--all", action="store_true", help="every repo in repos.yml")
+        else:
+            cmd.add_argument("repo", help="owner/name of the repo")
         cmd.add_argument("--factory", default=DEFAULT_FACTORY, help="owner/name of the factory repo")
         cmd.add_argument("--ref", default="main", help="factory branch or tag the repo should use")
 
@@ -29,6 +34,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "onboard":
             commands.onboard(args.repo, args.factory, args.ref)
+        elif args.command == "sync" and args.all:
+            return 0 if commands.sync_all(args.factory, args.ref) else 1
         elif args.command == "sync":
             commands.sync(args.repo, args.factory, args.ref)
         elif args.command == "doctor":
