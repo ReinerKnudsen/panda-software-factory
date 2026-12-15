@@ -39,9 +39,17 @@ jobs:
             echo "timeout=$(yq -r '.limits.timeout_minutes // 45' "$cfg")"
           } >> "$GITHUB_OUTPUT"
 
+      # An issue has exactly one state label. Drop every other panda:* label, for
+      # example the gate label `panda:spec-review` or an old `panda:failed`, so they
+      # don't pile up. The mode flag `panda:auto` stays.
       - name: "Label: panda:analyzing"
         run: |
-          gh issue edit "$ISSUE" --remove-label "panda:analyze" --add-label "panda:analyzing"
+          old=$(gh issue view "$ISSUE" --json labels --jq '[.labels[].name | select(startswith("panda:") and . != "panda:auto" and . != "panda:analyzing")] | join(",")')
+          if [ -n "$old" ]; then
+            gh issue edit "$ISSUE" --remove-label "$old" --add-label "panda:analyzing"
+          else
+            gh issue edit "$ISSUE" --add-label "panda:analyzing"
+          fi
 
       - name: Run the analyst
         id: claude

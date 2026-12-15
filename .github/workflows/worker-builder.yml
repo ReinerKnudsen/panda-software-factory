@@ -45,9 +45,17 @@ jobs:
             echo "install=$(yq -r '.commands.install // ""' "$cfg")"
           } >> "$GITHUB_OUTPUT"
 
+      # An issue has exactly one state label. Drop every other panda:* label, for
+      # example the gate label `panda:spec-review` or an old `panda:failed`, so they
+      # don't pile up. The mode flag `panda:auto` stays.
       - name: "Label: panda:building"
         run: |
-          gh issue edit "$ISSUE" --remove-label "panda:approved" --add-label "panda:building"
+          old=$(gh issue view "$ISSUE" --json labels --jq '[.labels[].name | select(startswith("panda:") and . != "panda:auto" and . != "panda:building")] | join(",")')
+          if [ -n "$old" ]; then
+            gh issue edit "$ISSUE" --remove-label "$old" --add-label "panda:building"
+          else
+            gh issue edit "$ISSUE" --add-label "panda:building"
+          fi
 
       # Node.js is preinstalled on the runner; Python gets its own environment
       # so `pip install` works without touching the system Python.

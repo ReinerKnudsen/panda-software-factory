@@ -3,12 +3,13 @@
 #
 # Add the label `panda:analyze` to an issue to start the analyst.
 # Add the label `panda:approved` to start the builder on the approved spec.
+# Closing an issue removes its `panda:*` labels.
 
 name: Panda
 
 on:
   issues:
-    types: [labeled]
+    types: [labeled, closed]
 
 # One Panda run per issue at a time.
 concurrency:
@@ -17,7 +18,7 @@ concurrency:
 
 jobs:
   analyst:
-    if: github.event.label.name == 'panda:analyze'
+    if: github.event.action == 'labeled' && github.event.label.name == 'panda:analyze'
     uses: {{FACTORY_REPO}}/.github/workflows/worker-analyst.yml@{{FACTORY_REF}}
     secrets: inherit
     permissions:
@@ -26,7 +27,7 @@ jobs:
       id-token: write
 
   builder:
-    if: github.event.label.name == 'panda:approved'
+    if: github.event.action == 'labeled' && github.event.label.name == 'panda:approved'
     uses: {{FACTORY_REPO}}/.github/workflows/worker-builder.yml@{{FACTORY_REF}}
     secrets: inherit
     permissions:
@@ -35,3 +36,10 @@ jobs:
       pull-requests: write
       actions: read
       id-token: write
+
+  # Only for closed issues that still carry a panda:* label, so other issues start no run.
+  cleanup:
+    if: github.event.action == 'closed' && contains(join(github.event.issue.labels.*.name, ' '), 'panda:')
+    uses: {{FACTORY_REPO}}/.github/workflows/cleanup-labels.yml@{{FACTORY_REF}}
+    permissions:
+      issues: write
