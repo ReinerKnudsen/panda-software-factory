@@ -1,0 +1,32 @@
+# Panda: clean up the labels of a closed issue
+#
+# Called by the thin `panda.yml` workflow in an onboarded repo when an issue with
+# a `panda:*` label is closed, usually because the builder's pull request (with
+# `Closes #n`) was merged. A closed issue has no Panda state any more, so every
+# `panda:*` label goes, `panda:pr-open` included. Re-opening the issue and adding
+# `panda:analyze` starts it again from the beginning.
+
+name: Panda · Clean up labels
+
+on:
+  workflow_call:
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    env:
+      ISSUE: ${{ github.event.issue.number }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Remove all panda:* labels
+        run: |
+          old=$(gh issue view "$ISSUE" --json labels --jq '[.labels[].name | select(startswith("panda:"))] | join(",")')
+          if [ -z "$old" ]; then
+            echo "Issue #$ISSUE has no panda:* labels."
+            exit 0
+          fi
+          echo "Removing from issue #$ISSUE: $old"
+          gh issue edit "$ISSUE" --remove-label "$old"

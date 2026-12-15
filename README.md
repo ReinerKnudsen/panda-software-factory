@@ -27,6 +27,12 @@ panda:analyze ──► Analyst ──► panda:spec-review ──(du)──► 
 Bricht ein Lauf ab oder erreicht sein Turn-Limit, landet das Issue in `panda:failed`, mit einem
 Link zum Workflow-Lauf. Zum Wiederholen setzt du das Start-Label einfach erneut.
 
+**Immer nur ein Zustand.** Startet ein Worker, entfernt er alle anderen `panda:*`-Labels vom
+Issue. Setzt du also `panda:approved`, während noch `panda:spec-review` dranhängt, bleibt danach
+nur `panda:building` übrig. Dasselbe gilt für ein altes `panda:failed` oder `panda:needs-info`.
+Wird ein Issue geschlossen (meist durch den Merge des Builder-PRs), entfernt der Workflow
+`cleanup-labels.yml` alle `panda:*`-Labels. Geschlossene Issues tragen also kein Panda-Label mehr.
+
 **Beispiel.** Du legst Issue #12 „Berichte als CSV exportieren" an und setzt `panda:analyze`.
 Der Analyst kommentiert eine Spec (Ziel, Akzeptanzkriterien, Umfang, technischer Plan, Testplan),
 das Label wechselt auf `panda:spec-review`. Du änderst ein Kriterium direkt im Kommentar und
@@ -42,6 +48,7 @@ reicht auch `@claude` in einem PR-Kommentar.
 ```
 .github/workflows/worker-analyst.yml   wiederverwendbarer Workflow: der Analyst
 .github/workflows/worker-builder.yml   wiederverwendbarer Workflow: der Builder
+.github/workflows/cleanup-labels.yml   wiederverwendbarer Workflow: räumt Labels geschlossener Issues ab
 .github/workflows/sync-projects.yml    verteilt Factory-Änderungen per Sync-PR an alle Projekte
 workers/<name>/SKILL.md                Anweisungen der Worker (werden in jedes Repo kopiert)
 templates/repo/                        Dateien, die in angebundene Repos kopiert werden
