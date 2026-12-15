@@ -54,7 +54,8 @@ workers/<name>/SKILL.md                Anweisungen der Worker (werden in jedes R
 templates/repo/                        Dateien, die in angebundene Repos kopiert werden
 panda/                                 das `panda`-CLI (Python)
 tests/                                 Tests für das CLI
-repos.yml                              Liste der angebundenen Projekte (für den Sync)
+repos.yml                              Liste der angebundenen Projekte (für Sync und Dashboard)
+dashboard/                             lokale Übersicht über alle Factory-Läufe (SvelteKit)
 ```
 
 Ein angebundenes Repo bekommt:
@@ -203,6 +204,14 @@ die sich später in einer Retrospektive auswerten lassen.
 
 Wissen, das nur ein Projekt betrifft (Stack, Fachregeln), gehört nicht hierher, sondern in
 dessen `CLAUDE.md`.
+
+## Übersicht (Dashboard)
+
+Im Ordner [`dashboard/`](dashboard/README.md) liegt eine kleine SvelteKit-App, die alle Panda-Issues
+der Repos aus `repos.yml` als Board zeigt: eine Spalte pro Zustand, Gates hervorgehoben,
+gescheiterte Läufe mit Link, laufende Workflows mit Startzeit. Sie läuft lokal
+(`cd dashboard && npm install && npm run dev`) und nutzt deinen `gh`-Login oder einen
+Lese-Token; der Token bleibt auf dem Server.
 
 ## Gut zu wissen
 
